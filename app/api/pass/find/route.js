@@ -7,7 +7,7 @@ export async function POST(req) {
   const code = normalizeCode(b?.code);
   const phone = normalizePhone(b?.phone);
   if (!code || !phone) return fail('Enter the code you registered with and your phone number.');
-  const r = db.prepare('SELECT pass_id AS passId FROM registrations WHERE code = ? AND phone = ?').get(code, phone);
+  const r = (await db.prepare('SELECT pass_id AS passId FROM registrations WHERE code = ? AND phone = ?').get(code, phone));
   if (!r) return fail("No pass matches that code and phone number.", 404);
   return json({ ok: true, passId: r.passId });
 }

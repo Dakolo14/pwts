@@ -22,15 +22,15 @@ export async function POST(req) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Please enter a valid email. Your pass and boat details go there.');
   if (!session) return fail('Pick your session.');
 
-  const codeRow = db.prepare('SELECT code, seller_id FROM codes WHERE code = ?').get(code);
+  const codeRow = (await db.prepare('SELECT code, seller_id FROM codes WHERE code = ?').get(code));
   if (!codeRow) return fail("That code doesn't exist.", 404);
 
   const passId = randomToken(10);
   try {
-    db.prepare(
+    (await db.prepare(
       `INSERT INTO registrations (pass_id, code, seller_id, full_name, phone, email, instagram, session)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(passId, code, codeRow.seller_id, fullName, phone, email, instagram || null, session);
+    ).run(passId, code, codeRow.seller_id, fullName, phone, email, instagram || null, session));
   } catch (e) {
     if (String(e.message).includes('UNIQUE')) return fail('This code has already been used to register.', 409);
     throw e;

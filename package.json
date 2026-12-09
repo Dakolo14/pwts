@@ -2,16 +2,18 @@
   "name": "partywiththesquad",
   "version": "1.0.0",
   "private": true,
-  "description": "Party With The Squad — All White, Ilashe Beach House edition. Event site, code-based guest registration and admin dashboard.",
+  "description": "Party With The Squad \u2014 All White, Ilashe Beach House edition. Event site, code-based guest registration and admin dashboard.",
   "scripts": {
     "dev": "next dev -p 3100",
     "build": "next build",
-    "start": "next start -p 3100"
+    "start": "next start -p 3100",
+    "db:push": "node --env-file-if-exists=.env.local scripts/db-push.mjs"
   },
   "engines": {
     "node": ">=22.13"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "next": "^16.5.1",
     "nodemailer": "^10.6.5",
     "qrcode": "^1.5.4",

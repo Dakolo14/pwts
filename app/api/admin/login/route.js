@@ -13,12 +13,12 @@ export async function POST(req) {
   if (!secret) return fail('Enter your PIN or owner password.');
 
   if (/^\d{6}$/.test(secret)) {
-    const seller = db.prepare('SELECT id, name FROM sellers WHERE pin = ?').get(secret);
+    const seller = (await db.prepare('SELECT id, name FROM sellers WHERE pin = ?').get(secret));
     if (seller) {
       await createSession('seller', seller.id);
       return json({ ok: true });
     }
-  } else if (verifySecret(secret, getSetting(db, 'owner_hash'))) {
+  } else if (verifySecret(secret, await getSetting('owner_hash'))) {
     await createSession('owner');
     return json({ ok: true });
   }

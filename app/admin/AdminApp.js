@@ -383,7 +383,7 @@ function Guests({ data, owner, reload, toast }) {
   async function resend(g) {
     try {
       const r = await api(`/api/admin/guests/${g.passId}/email`, { method: 'POST' });
-      toast(r.mode === 'smtp' ? `Email sent to ${g.email}` : 'Saved to outbox (email not set up yet)');
+      toast(r.mode === 'smtp' ? `Email sent to ${g.email}` : 'Not sent: email not set up yet');
     } catch (e) {
       toast(e.message);
     }
@@ -550,7 +550,7 @@ function Announce({ data, reload, toast }) {
     e.preventDefault();
     try {
       const r = await api('/api/admin/email/test', { method: 'POST', body: { to: testTo } });
-      toast(r.mode === 'smtp' ? `Test sent to ${testTo}` : 'Saved to data/outbox (email not connected)');
+      toast(r.mode === 'smtp' ? `Test sent to ${testTo}` : 'Not sent: email not connected yet');
     } catch (err) {
       toast(err.message);
     }
@@ -599,7 +599,7 @@ function Announce({ data, reload, toast }) {
               <strong>Also email every guest</strong>
               <span>
                 {data.emailCount} guest{data.emailCount === 1 ? '' : 's'} with email
-                {!data.mail?.configured && ' · email not connected yet, saves to outbox'}
+                {!data.mail?.configured && ' · email not connected yet'}
               </span>
             </div>
           </label>
@@ -621,7 +621,7 @@ function Announce({ data, reload, toast }) {
         </div>
         {!data.mail?.configured && (
           <p className="micro" style={{ marginTop: 0 }}>
-            Emails are being saved to <code>data/outbox/</code> instead of sent. Add your SMTP details to <code>.env.local</code> (see <code>.env.example</code>) and restart to send for real.
+            Emails are not being sent yet. Add the SMTP settings (see <code>.env.example</code>) in Vercel or <code>.env.local</code> to send for real.
           </p>
         )}
         <div className="toolbar" style={{ marginBottom: 14 }}>

@@ -6,13 +6,13 @@ export async function POST(req) {
   const body = await readBody(req);
   const code = normalizeCode(body?.code);
   if (!code) return fail('Codes look like SQD-XXXXX. Please check and try again.');
-  const row = db
+  const row = (await db
     .prepare(
       `SELECT c.code, s.name AS seller, r.pass_id AS passId
        FROM codes c JOIN sellers s ON s.id = c.seller_id
        LEFT JOIN registrations r ON r.code = c.code WHERE c.code = ?`
     )
-    .get(code);
+    .get(code));
   if (!row) return fail("We couldn't find that code. Check with the admin you paid.", 404);
   if (row.passId) return fail('This code has already been used to register. Use "Find my pass" if it was you.', 409);
   return json({ ok: true, code: row.code, seller: row.seller });

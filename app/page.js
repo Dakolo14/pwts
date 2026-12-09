@@ -7,7 +7,6 @@ import { EVENT, naira } from '@/lib/event';
 import { merchWithImages } from '@/lib/merch';
 
 
-export const dynamic = 'force-dynamic'; // picks up new product photos on refresh
 
 export default function Home() {
   const merch = merchWithImages();

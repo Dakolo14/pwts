@@ -8,11 +8,11 @@ export const POST = adminRoute(
     const name = clean(b?.name, 40);
     if (!name) return fail('Give the admin a name.');
     const count = Math.min(Math.max(parseInt(b?.count) || 10, 1), 100);
-    const pin = newPin(db);
-    const { lastInsertRowid } = db
+    const pin = await newPin();
+    const { lastInsertRowid } = (await db
       .prepare('INSERT INTO sellers (name, phone, pin) VALUES (?, ?, ?)')
-      .run(name, clean(b?.phone, 20) || null, pin);
-    generateCodes(db, Number(lastInsertRowid), count);
+      .run(name, clean(b?.phone, 20) || null, pin));
+    await generateCodes(Number(lastInsertRowid), count);
     return json({ ok: true, pin });
   },
   { ownerOnly: true }
