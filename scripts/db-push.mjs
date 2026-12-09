@@ -1,7 +1,8 @@
 // Copies the local database (data/squad.db) up to Turso, so production has the same
 // admins, PINs and codes that were already handed out.
 //
-//   TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… npm run db:push
+//   Put TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env.turso (not .env.local, which
+//   would point your local dev server at the live database), then: npm run db:push
 //
 // Refuses to run if Turso already has admins, unless you pass --force (which wipes Turso first).
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { SCHEMA, DATA_TABLES } from '../lib/schema.mjs';
 const url = process.env.TURSO_DATABASE_URL;
 const authToken = process.env.TURSO_AUTH_TOKEN;
 if (!url || !authToken) {
-  console.error('Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN first (in .env.local or the shell).');
+  console.error('Put TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env.turso first.');
   process.exit(1);
 }
 const force = process.argv.includes('--force');

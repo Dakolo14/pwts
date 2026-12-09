@@ -3,6 +3,7 @@ node_modules
 data/
 .env*.local
 .env
+.env.turso
 .DS_Store
 .claude/settings.local.json
 # source assets kept locally only (flyers, raw video)

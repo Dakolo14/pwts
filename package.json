@@ -7,7 +7,7 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start -p 3100",
-    "db:push": "node --env-file-if-exists=.env.local scripts/db-push.mjs"
+    "db:push": "node --env-file=.env.turso scripts/db-push.mjs"
   },
   "engines": {
     "node": ">=22.13"
