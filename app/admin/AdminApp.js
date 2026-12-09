@@ -1,0 +1,657 @@
+'use client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Logo from '@/components/Logo';
+import { api } from '@/lib/api';
+import { EVENT, SESSIONS } from '@/lib/event';
+
+const fmt = (iso) =>
+  iso
+    ? new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`).toLocaleString('en-NG', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : '';
+
+const waNumber = (phone) => phone.replace(/\D/g, '');
+
+// Clipboard that also works over plain http (e.g. phones on the same Wi-Fi via an IP address).
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+
+function useToast() {
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(''), 2400);
+    return () => clearTimeout(t);
+  }, [msg]);
+  return [msg, setMsg];
+}
+
+export default function AdminApp() {
+  const [state, setState] = useState('loading'); // loading | login | ready
+  const [data, setData] = useState(null);
+  const [tab, setTab] = useState('overview');
+  const [toast, setToast] = useToast();
+
+  const load = useCallback(async () => {
+    try {
+      const d = await api('/api/admin/data');
+      setData(d);
+      setState('ready');
+    } catch (e) {
+      if (e.status === 401) setState('login');
+      else setToast(e.message);
+    }
+  }, [setToast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (state === 'loading') return <div className="login-shell" />;
+  if (state === 'login') return <Login onDone={load} />;
+
+  const owner = data.admin.role === 'owner';
+  const tabs = [
+    ['overview', 'Overview'],
+    ['codes', owner ? 'Admins & codes' : 'My codes'],
+    ['guests', 'Guests'],
+    ['door', 'Door check-in'],
+    ...(owner ? [['announce', 'Announcements']] : []),
+  ];
+
+  async function logout() {
+    await api('/api/admin/login', { method: 'DELETE' });
+    setState('login');
+    setData(null);
+  }
+
+  const ctx = { data, owner, reload: load, toast: setToast, setTab };
+
+  return (
+    <div className="admin">
+      <header className="admin-top">
+        <div className="admin-top-row">
+          <Logo />
+          <div className="admin-who">
+            <span>
+              Signed in as <strong>{owner ? 'Owner' : data.admin.sellerName}</strong>
+            </span>
+            <button className="btn btn-ghost-light btn-sm" onClick={logout}>Log out</button>
+          </div>
+        </div>
+        <nav className="tabs" role="tablist">
+          {tabs.map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main className="admin-main">
+        {tab === 'overview' && <Overview {...ctx} />}
+        {tab === 'codes' && <Codes {...ctx} />}
+        {tab === 'guests' && <Guests {...ctx} />}
+        {tab === 'door' && <Door {...ctx} />}
+        {tab === 'announce' && owner && <Announce {...ctx} />}
+      </main>
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </div>
+  );
+}
+
+/* ─────────────── Login ─────────────── */
+function Login({ onDone }) {
+  const [secret, setSecret] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/admin/login', { method: 'POST', body: { secret } });
+      onDone();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="login-shell">
+      <form className="panel" onSubmit={submit}>
+        <div style={{ marginBottom: 26 }}><Logo dark /></div>
+        <h1>Admin</h1>
+        <p className="sub">Ticket admins: enter your 6-digit PIN. Owner: enter the owner password.</p>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <div className="field">
+          <label htmlFor="secret">PIN or password</label>
+          <input id="secret" className="input" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoFocus autoComplete="current-password" required />
+        </div>
+        <button className="btn btn-dark btn-lg btn-block" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      </form>
+    </div>
+  );
+}
+
+/* ─────────────── Overview ─────────────── */
+function Overview({ data, owner, setTab }) {
+  const { codes, guests, sellers, pushCount } = data;
+  const used = codes.filter((c) => c.passId).length;
+  const checkedIn = guests.filter((g) => g.checkedInAt).length;
+  const extended = guests.filter((g) => g.session === 'extended').length;
+
+  return (
+    <>
+      <div className="stats">
+        <div className="stat stat-dark"><strong>{used}<small style={{ fontSize: 18, opacity: 0.5 }}> / {codes.length}</small></strong><span>Codes registered</span></div>
+        <div className="stat stat-gold"><strong>{codes.length - used}</strong><span>Codes waiting</span></div>
+        <div className="stat"><strong>{checkedIn}</strong><span>Checked in</span></div>
+        <div className="stat"><strong>{owner ? pushCount : extended}</strong><span>{owner ? 'Notification subscribers' : 'Pre-After access'}</span></div>
+      </div>
+
+      <section className="box">
+        <div className="box-head">
+          <div>
+            <h2>{owner ? 'Registration by admin' : 'Your progress'}</h2>
+            <p>How many of each admin&apos;s buyers have registered their code.</p>
+          </div>
+          <button className="btn btn-ghost btn-sm" onClick={() => setTab('codes')}>See codes →</button>
+        </div>
+        <div className="seller-rows">
+          {sellers.map((s) => {
+            const mine = codes.filter((c) => c.sellerId === s.id);
+            const done = mine.filter((c) => c.passId).length;
+            const pct = mine.length ? Math.round((done / mine.length) * 100) : 0;
+            return (
+              <div className="seller-row" key={s.id}>
+                <strong>{s.name}</strong>
+                <div className="bar" aria-label={`${pct}%`}><span style={{ width: `${pct}%` }} /></div>
+                <span className="mono" style={{ textAlign: 'right' }}>{done}/{mine.length}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="box">
+        <div className="box-head">
+          <h2>Latest registrations</h2>
+          <button className="btn btn-ghost btn-sm" onClick={() => setTab('guests')}>All guests →</button>
+        </div>
+        {guests.length === 0 ? (
+          <p className="empty">No one has registered yet. Share your codes!</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <tbody>
+                {guests.slice(0, 6).map((g) => (
+                  <tr key={g.passId}>
+                    <td><strong>{g.fullName}</strong></td>
+                    <td>{SESSIONS[g.session]?.label}</td>
+                    <td>{g.seller}</td>
+                    <td style={{ color: 'var(--muted)' }}>{fmt(g.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+/* ─────────────── Codes ─────────────── */
+function shareText(code, origin) {
+  return `Hey! 🎉 Here's your ticket code for Party With The Squad (All White Party, Beach House Ilashe, Dec 28):\n\n*${code}*\n\nRegister here to get your pass: ${origin}/register?code=${code}\n\nOne code per person. See you on the island 🤍`;
+}
+
+function loginText(s, free, origin) {
+  return `Hi ${s.name}! Your PWTS admin access 🎟️\n\nLogin: ${origin}/admin\nYour PIN: ${s.pin}\n\nYou have ${free.length} ticket codes. Send ONE code to each person who paid you (use the WhatsApp button next to each code in the dashboard, it sends the register link too).\n\nYour unused codes:\n${free.map((c) => c.code).join('\n')}`;
+}
+
+function Codes({ data, owner, reload, toast }) {
+  const [origin, setOrigin] = useState('');
+  const [newName, setNewName] = useState('');
+  useEffect(() => setOrigin(window.location.origin), []);
+
+  const copy = async (text, label = 'Copied') => {
+    toast((await copyText(text)) ? label : 'Copy failed. Long-press to copy instead.');
+  };
+
+  async function rename(s) {
+    const name = prompt('Admin name', s.name);
+    if (name === null) return;
+    const phone = prompt('Admin phone (optional)', s.phone || '');
+    if (phone === null) return;
+    await api(`/api/admin/sellers/${s.id}`, { method: 'PATCH', body: { name, phone } });
+    toast('Saved');
+    reload();
+  }
+  async function resetPin(s) {
+    if (!confirm(`Give ${s.name} a new PIN? Their old PIN stops working.`)) return;
+    const r = await api(`/api/admin/sellers/${s.id}`, { method: 'PATCH', body: { resetPin: true } });
+    toast(`New PIN: ${r.pin}`);
+    reload();
+  }
+  async function addCodes(s) {
+    const n = prompt(`How many new codes for ${s.name}?`, '5');
+    if (!n) return;
+    await api(`/api/admin/sellers/${s.id}/codes`, { method: 'POST', body: { count: Number(n) } });
+    toast(`${n} codes added`);
+    reload();
+  }
+  async function addSeller(e) {
+    e.preventDefault();
+    const r = await api('/api/admin/sellers', { method: 'POST', body: { name: newName, count: 10 } });
+    setNewName('');
+    toast(`Admin added · PIN ${r.pin}`);
+    reload();
+  }
+
+  return (
+    <>
+      {!owner && (
+        <section className="box">
+          <div className="box-head">
+            <div>
+              <h2>How to use your codes</h2>
+              <p>Send one code to each person who paid you. Tap 💬 to send it on WhatsApp with the register link, or ⧉ to copy it.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {data.sellers.map((s) => {
+        const mine = data.codes.filter((c) => c.sellerId === s.id);
+        const free = mine.filter((c) => !c.passId);
+        return (
+          <section className="box" key={s.id}>
+            <div className="seller-card-head">
+              <div>
+                <h3>{s.name}</h3>
+                <div className="meta">
+                  {mine.length - free.length}/{mine.length} registered
+                  {owner && <> · PIN <span className="mono">{s.pin}</span></>}
+                  {s.phone && <> · {s.phone}</>}
+                </div>
+              </div>
+              <div className="actions">
+                <button className="btn btn-ghost btn-sm" onClick={() => copy(free.map((c) => c.code).join('\n'), `${free.length} unused codes copied`)} disabled={!free.length}>
+                  Copy unused
+                </button>
+                {owner && (
+                  <>
+                    <a className="btn btn-gold btn-sm" href={`https://wa.me/${s.phone ? waNumber(s.phone) : ''}?text=${encodeURIComponent(loginText(s, free, origin))}`} target="_blank" rel="noreferrer">
+                      Send login on WhatsApp
+                    </a>
+                    <button className="btn btn-ghost btn-sm" onClick={() => copy(loginText(s, free, origin), 'Login + codes copied')}>Copy login</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => addCodes(s)}>+ Codes</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => rename(s)}>Edit</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => resetPin(s)}>Reset PIN</button>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="code-grid">
+              {mine.map((c) => (
+                <div className={`code-tile ${c.passId ? 'used' : ''}`} key={c.code}>
+                  <div>
+                    <span className="c">{c.code}</span>
+                    <span className="g">{c.passId ? `✓ ${c.guest}` : 'Not registered'}</span>
+                  </div>
+                  {!c.passId && (
+                    <div className="tile-actions">
+                      <button className="icon-btn" title="Copy message with link" onClick={() => copy(shareText(c.code, origin), 'Message copied')}>⧉</button>
+                      <a className="icon-btn" title="Send on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(shareText(c.code, origin))}`} target="_blank" rel="noreferrer">💬</a>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
+      {owner && (
+        <section className="box">
+          <div className="box-head">
+            <div>
+              <h2>Add another admin</h2>
+              <p>They get a PIN to log in and 10 fresh codes.</p>
+            </div>
+          </div>
+          <form className="toolbar" onSubmit={addSeller}>
+            <input className="input" placeholder="Admin name" value={newName} onChange={(e) => setNewName(e.target.value)} required />
+            <button className="btn btn-dark btn-sm">Add admin</button>
+          </form>
+        </section>
+      )}
+    </>
+  );
+}
+
+/* ─────────────── Guests ─────────────── */
+function Guests({ data, owner, reload, toast }) {
+  const [q, setQ] = useState('');
+  const [seller, setSeller] = useState('all');
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return data.guests.filter(
+      (g) =>
+        (seller === 'all' || String(g.sellerId) === seller) &&
+        (!s || [g.fullName, g.phone, g.code, g.passId, g.email, g.instagram].some((v) => v && v.toLowerCase().includes(s)))
+    );
+  }, [data.guests, q, seller]);
+
+  async function toggle(g) {
+    await api(`/api/admin/guests/${g.passId}`, { method: 'PATCH', body: { checkedIn: !g.checkedInAt } });
+    toast(g.checkedInAt ? 'Check-in undone' : `${g.fullName} checked in`);
+    reload();
+  }
+  async function remove(g) {
+    if (!confirm(`Delete ${g.fullName}'s registration? Their code ${g.code} becomes free to use again.`)) return;
+    await api(`/api/admin/guests/${g.passId}`, { method: 'DELETE' });
+    toast('Registration removed, code freed');
+    reload();
+  }
+  const copyPhones = async () => {
+    await copyText(list.map((g) => g.phone).join('\n'));
+    toast(`${list.length} numbers copied`);
+  };
+  async function resend(g) {
+    try {
+      const r = await api(`/api/admin/guests/${g.passId}/email`, { method: 'POST' });
+      toast(r.mode === 'smtp' ? `Email sent to ${g.email}` : 'Saved to outbox (email not set up yet)');
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  return (
+    <section className="box">
+      <div className="box-head">
+        <div>
+          <h2>Guests ({list.length})</h2>
+          <p>Everyone who has registered a code.</p>
+        </div>
+        <div className="toolbar">
+          <input className="input" placeholder="Search name, phone, code…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {owner && (
+            <select className="input" value={seller} onChange={(e) => setSeller(e.target.value)}>
+              <option value="all">All admins</option>
+              {data.sellers.map((s) => (
+                <option key={s.id} value={String(s.id)}>{s.name}</option>
+              ))}
+            </select>
+          )}
+          <button className="btn btn-ghost btn-sm" onClick={copyPhones} disabled={!list.length}>Copy phones</button>
+          <a className="btn btn-dark btn-sm" href="/api/admin/export">Export CSV</a>
+        </div>
+      </div>
+      {list.length === 0 ? (
+        <p className="empty">No guests match.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Session</th>
+                <th>Code</th>
+                {owner && <th>Sold by</th>}
+                <th>Registered</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((g) => (
+                <tr key={g.passId}>
+                  <td>
+                    <strong>{g.fullName}</strong>
+                    {(g.instagram || g.email) && (
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        {g.instagram && `@${g.instagram}`} {g.email}
+                      </div>
+                    )}
+                  </td>
+                  <td className="mono">
+                    <a href={`https://wa.me/${waNumber(g.phone)}`} target="_blank" rel="noreferrer">{g.phone}</a>
+                  </td>
+                  <td><span className={`pill ${g.session === 'extended' ? 'pill-gold' : ''}`}>{SESSIONS[g.session]?.label}</span></td>
+                  <td className="mono">{g.code}</td>
+                  {owner && <td>{g.seller}</td>}
+                  <td style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmt(g.createdAt)}</td>
+                  <td>
+                    {g.checkedInAt ? <span className="pill pill-in">In · {fmt(g.checkedInAt)}</span> : <span className="pill">Registered</span>}
+                    {g.push ? <span title="Notifications on" style={{ marginLeft: 6 }}>🔔</span> : null}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button className="btn btn-ghost btn-sm" onClick={() => toggle(g)}>{g.checkedInAt ? 'Undo' : 'Check in'}</button>{' '}
+                    {g.email && <button className="btn btn-ghost btn-sm" onClick={() => resend(g)}>Resend email</button>}{' '}
+                    {owner && <button className="btn btn-danger btn-sm" onClick={() => remove(g)}>Delete</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ─────────────── Door check-in ─────────────── */
+function Door({ reload, toast }) {
+  const [id, setId] = useState('');
+  const [guest, setGuest] = useState(null);
+  const [error, setError] = useState('');
+
+  async function lookup(e) {
+    e?.preventDefault();
+    setError('');
+    setGuest(null);
+    try {
+      const r = await api(`/api/admin/guests/${encodeURIComponent(id.trim())}`);
+      setGuest(r.guest);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  async function checkIn() {
+    const r = await api(`/api/admin/guests/${guest.passId}`, { method: 'PATCH', body: { checkedIn: true } });
+    setGuest({ ...guest, checkedInAt: r.checkedInAt, just: true });
+    toast(`${guest.fullName} is in 🎉`);
+    reload();
+  }
+
+  return (
+    <section className="box" style={{ maxWidth: 640 }}>
+      <div className="box-head">
+        <div>
+          <h2>Door check-in</h2>
+          <p>Type the Pass ID from the guest&apos;s pass (under the QR code). Works for every guest, not just yours.</p>
+        </div>
+      </div>
+      <form className="toolbar" onSubmit={lookup}>
+        <input className="input mono" style={{ flex: 1, textTransform: 'uppercase', letterSpacing: '.1em' }} placeholder="PASS ID" value={id} onChange={(e) => setId(e.target.value)} autoFocus />
+        <button className="btn btn-dark btn-sm">Look up</button>
+      </form>
+      {error && <div className="form-error" style={{ marginTop: 16 }}>{error}</div>}
+      {guest && (
+        <div className={`check-result ${guest.checkedInAt ? (guest.just ? 'ok' : 'warn') : ''}`}>
+          <div>
+            <strong>{guest.fullName}</strong>
+            <span style={{ fontSize: 14 }}>{guest.sessionLabel} · sold by {guest.seller}</span>
+            {guest.checkedInAt && !guest.just && <div style={{ fontSize: 13, marginTop: 4 }}>⚠️ Already checked in at {fmt(guest.checkedInAt)}</div>}
+          </div>
+          {!guest.checkedInAt ? (
+            <button className="btn btn-gold" onClick={checkIn}>Check in</button>
+          ) : (
+            <span className="pill pill-in">✓ Checked in</span>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ─────────────── Announcements ─────────────── */
+function Announce({ data, reload, toast }) {
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [push, setPush] = useState(true);
+  const [email, setEmail] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [testTo, setTestTo] = useState('');
+
+  async function send(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api('/api/admin/announcements', { method: 'POST', body: { title, body, push, email } });
+      setTitle('');
+      setBody('');
+      const bits = ['Posted'];
+      if (r.push) bits.push(`pushed to ${r.push.sent}`);
+      if (r.email) bits.push(`emailed ${r.email.sent}${r.email.failed ? ` (${r.email.failed} failed)` : ''}`);
+      toast(bits.join(' · '));
+      reload();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sendTest(e) {
+    e.preventDefault();
+    try {
+      const r = await api('/api/admin/email/test', { method: 'POST', body: { to: testTo } });
+      toast(r.mode === 'smtp' ? `Test sent to ${testTo}` : 'Saved to data/outbox (email not connected)');
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+  async function remove(a) {
+    if (!confirm('Delete this announcement?')) return;
+    await api(`/api/admin/announcements/${a.id}`, { method: 'DELETE' });
+    reload();
+  }
+  const allPhones = async () => {
+    await copyText(data.guests.map((g) => g.phone).join('\n'));
+    toast(`${data.guests.length} numbers copied for broadcast`);
+  };
+
+  return (
+    <>
+      <section className="box">
+        <div className="box-head">
+          <div>
+            <h2>Send an update</h2>
+            <p>
+              Shows on every guest&apos;s pass page. With push on, it also pops up on the {data.pushCount} phone{data.pushCount === 1 ? '' : 's'} that turned on notifications.
+            </p>
+          </div>
+          <button className="btn btn-ghost btn-sm" onClick={allPhones}>Copy all phones (for WhatsApp broadcast)</button>
+        </div>
+        <form onSubmit={send}>
+          <div className="field">
+            <label htmlFor="t">Title</label>
+            <input id="t" className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Boat point confirmed 🚤" maxLength={80} required />
+          </div>
+          <div className="field">
+            <label htmlFor="b">Message</label>
+            <textarea id="b" className="input" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Boats leave from … at 1:30PM sharp. Bring your pass." maxLength={1000} required />
+          </div>
+          <label className="choice" style={{ marginBottom: 16 }}>
+            <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} />
+            <div>
+              <strong>Send as push notification</strong>
+              <span>Goes to {data.pushCount} subscribed phone{data.pushCount === 1 ? '' : 's'}</span>
+            </div>
+          </label>
+          <label className="choice" style={{ marginBottom: 16 }}>
+            <input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} />
+            <div>
+              <strong>Also email every guest</strong>
+              <span>
+                {data.emailCount} guest{data.emailCount === 1 ? '' : 's'} with email
+                {!data.mail?.configured && ' · email not connected yet, saves to outbox'}
+              </span>
+            </div>
+          </label>
+          <button className="btn btn-dark" disabled={busy}>{busy ? 'Sending…' : 'Post update'}</button>
+        </form>
+      </section>
+
+      <section className="box">
+        <div className="box-head">
+          <div>
+            <h2>Emails</h2>
+            <p>
+              Guests get a confirmation email with their pass as soon as they register, plus any update you send with &quot;Also email&quot;.
+            </p>
+          </div>
+          <span className={`pill ${data.mail?.configured ? 'pill-in' : 'pill-gold'}`}>
+            {data.mail?.configured ? `Connected · ${data.mail.host}` : 'Not connected'}
+          </span>
+        </div>
+        {!data.mail?.configured && (
+          <p className="micro" style={{ marginTop: 0 }}>
+            Emails are being saved to <code>data/outbox/</code> instead of sent. Add your SMTP details to <code>.env.local</code> (see <code>.env.example</code>) and restart to send for real.
+          </p>
+        )}
+        <div className="toolbar" style={{ marginBottom: 14 }}>
+          <a className="btn btn-ghost btn-sm" href="/api/admin/email/preview?type=confirm" target="_blank" rel="noreferrer">Preview confirmation email</a>
+          <a className="btn btn-ghost btn-sm" href="/api/admin/email/preview?type=announce" target="_blank" rel="noreferrer">Preview update email</a>
+        </div>
+        <form className="toolbar" onSubmit={sendTest}>
+          <input className="input" type="email" placeholder="your@email.com" value={testTo} onChange={(e) => setTestTo(e.target.value)} required />
+          <button className="btn btn-dark btn-sm">Send me a test</button>
+        </form>
+        {data.mail && <p className="micro">Sending as <strong>{data.mail.from}</strong> · links point to <strong>{data.mail.site}</strong></p>}
+      </section>
+      <section className="box">
+        <div className="box-head"><h2>Posted</h2></div>
+        {data.announcements.length === 0 ? (
+          <p className="empty">Nothing posted yet.</p>
+        ) : (
+          data.announcements.map((a) => (
+            <div key={a.id} style={{ borderTop: '1px solid var(--line)', padding: '14px 0', display: 'flex', justifyContent: 'space-between', gap: 14 }}>
+              <div>
+                <strong>{a.title}</strong> {a.pushed ? <span className="pill pill-gold">Pushed</span> : null}
+                <p style={{ margin: '4px 0', whiteSpace: 'pre-wrap', color: 'var(--muted)' }}>{a.body}</p>
+                <small style={{ color: 'var(--muted)' }}>{fmt(a.createdAt)}</small>
+              </div>
+              <button className="btn btn-danger btn-sm" onClick={() => remove(a)}>Delete</button>
+            </div>
+          ))
+        )}
+      </section>
+      <p className="micro center">Event: {EVENT.name} · {EVENT.dateLabel} · {EVENT.venue}</p>
+    </>
+  );
+}

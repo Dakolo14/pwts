@@ -1,0 +1,14 @@
+node_modules
+.next
+data/
+.env*.local
+.env
+.DS_Store
+.claude/settings.local.json
+# source assets kept locally only (flyers, raw video)
+/*.JPG
+/*.jpg
+/*.PNG
+/*.png
+/*.MP4
+/*.mp4
