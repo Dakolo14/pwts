@@ -48,8 +48,9 @@ function useToast() {
 }
 
 export default function AdminApp() {
-  const [state, setState] = useState('loading'); // loading | login | ready
+  const [state, setState] = useState('loading'); // loading | login | ready | error
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState('overview');
   const [toast, setToast] = useToast();
 
@@ -59,8 +60,11 @@ export default function AdminApp() {
       setData(d);
       setState('ready');
     } catch (e) {
-      if (e.status === 401) setState('login');
-      else setToast(e.message);
+      if (e.status === 401) return setState('login');
+      // First load failed: show an error screen. Later refreshes: keep the dashboard, show a toast.
+      setLoadError(e.message || 'Could not load the dashboard.');
+      setState((s) => (s === 'ready' ? s : 'error'));
+      setToast(e.message);
     }
   }, [setToast]);
 
@@ -70,6 +74,16 @@ export default function AdminApp() {
 
   if (state === 'loading') return <div className="login-shell" />;
   if (state === 'login') return <Login onDone={load} />;
+  if (state === 'error')
+    return (
+      <div className="login-shell">
+        <div className="panel center">
+          <h1>Can&apos;t load</h1>
+          <p className="sub">{loadError} Check your connection and try again.</p>
+          <button className="btn btn-dark" onClick={() => { setState('loading'); load(); }}>Try again</button>
+        </div>
+      </div>
+    );
 
   const owner = data.admin.role === 'owner';
   const tabs = [
