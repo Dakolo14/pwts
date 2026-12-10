@@ -14,7 +14,7 @@ export const POST = adminRoute(
       .prepare('INSERT INTO announcements (title, body, pushed) VALUES (?, ?, ?)')
       .run(title, body, b?.push ? 1 : 0));
     let push = null;
-    if (b?.push) push = await pushToAll({ title, body, url: '/pass' });
+    if (b?.push) push = await pushToAll({ title, body });
     let email = null;
     if (b?.email) {
       const guests = (await db.prepare("SELECT full_name AS fullName, email, pass_id AS passId FROM registrations WHERE email IS NOT NULL AND email != ''").all());

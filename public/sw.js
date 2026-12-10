@@ -22,10 +22,11 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
+      const url = event.notification.data?.url || '/register?find=1';
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const passClient = all.find((c) => c.url.includes('/pass/'));
-      if (passClient) return passClient.focus();
-      return self.clients.openWindow('/register');
+      const open = all.find((c) => new URL(c.url).pathname === url);
+      if (open) return open.focus();
+      return self.clients.openWindow(url);
     })()
   );
 });

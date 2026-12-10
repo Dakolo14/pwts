@@ -550,7 +550,7 @@ function Announce({ data, reload, toast }) {
       setTitle('');
       setBody('');
       const bits = ['Posted'];
-      if (r.push) bits.push(`pushed to ${r.push.sent}`);
+      if (r.push) bits.push(`pushed to ${r.push.sent}${r.push.failed ? ` (${r.push.failed} failed)` : ''}`);
       if (r.email) bits.push(`emailed ${r.email.sent}${r.email.failed ? ` (${r.email.failed} failed)` : ''}`);
       toast(bits.join(' · '));
       reload();

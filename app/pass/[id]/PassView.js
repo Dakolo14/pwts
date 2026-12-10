@@ -53,9 +53,12 @@ export default function PassView({ id }) {
     if (Notification.permission === 'denied') return setPush('denied');
     navigator.serviceWorker.getRegistration().then(async (reg) => {
       const sub = await reg?.pushManager.getSubscription();
-      if (sub) setPush('on');
-    });
-  }, []);
+      if (!sub) return;
+      // Save it again for this pass, so "On" always means our server really has it.
+      await api('/api/push', { method: 'POST', body: { passId: id, subscription: sub.toJSON() } });
+      setPush('on');
+    }).catch(() => {});
+  }, [id]);
 
   async function enablePush() {
     setPush('busy');
