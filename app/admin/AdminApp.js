@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Logo from '@/components/Logo';
+import { CheckIcon, CopyIcon, WhatsAppIcon } from '@/components/Icons';
 import { api } from '@/lib/api';
 import { EVENT, SESSIONS } from '@/lib/event';
 
@@ -249,10 +250,18 @@ function loginText(s, free, origin) {
 function Codes({ data, owner, reload, toast }) {
   const [origin, setOrigin] = useState('');
   const [newName, setNewName] = useState('');
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(''), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
   useEffect(() => setOrigin(window.location.origin), []);
 
   const copy = async (text, label = 'Copied') => {
-    toast((await copyText(text)) ? label : 'Copy failed. Long-press to copy instead.');
+    const ok = await copyText(text);
+    toast(ok ? label : 'Copy failed. Long-press to copy instead.');
+    return ok;
   };
 
   async function rename(s) {
@@ -292,7 +301,7 @@ function Codes({ data, owner, reload, toast }) {
           <div className="box-head">
             <div>
               <h2>How to use your codes</h2>
-              <p>Send one code to each person who paid you. Tap 💬 to send it on WhatsApp with the register link, or ⧉ to copy it.</p>
+              <p>Send one code to each person who paid you. Tap the green WhatsApp button to send it with the register link, or the copy button to paste it anywhere.</p>
             </div>
           </div>
         </section>
@@ -338,8 +347,17 @@ function Codes({ data, owner, reload, toast }) {
                   </div>
                   {!c.passId && (
                     <div className="tile-actions">
-                      <button className="icon-btn" title="Copy message with link" onClick={() => copy(shareText(c.code, origin), 'Message copied')}>⧉</button>
-                      <a className="icon-btn" title="Send on WhatsApp" href={`https://wa.me/?text=${encodeURIComponent(shareText(c.code, origin))}`} target="_blank" rel="noreferrer">💬</a>
+                      <button
+                        className={`icon-btn ${copied === c.code ? 'is-done' : ''}`}
+                        title="Copy message with link"
+                        aria-label={`Copy message for ${c.code}`}
+                        onClick={async () => {
+                          if (await copy(shareText(c.code, origin), 'Message copied')) setCopied(c.code);
+                        }}
+                      >
+                        {copied === c.code ? <CheckIcon /> : <CopyIcon />}
+                      </button>
+                      <a className="icon-btn icon-btn-wa" title="Send on WhatsApp" aria-label={`Send ${c.code} on WhatsApp`} href={`https://wa.me/?text=${encodeURIComponent(shareText(c.code, origin))}`} target="_blank" rel="noreferrer"><WhatsAppIcon /></a>
                     </div>
                   )}
                 </div>

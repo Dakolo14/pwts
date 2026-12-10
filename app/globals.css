@@ -1462,12 +1462,13 @@ textarea.input {
 }
 .tile-actions {
   display: flex;
-  gap: 4px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .icon-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
   border: 0;
   background: var(--white);
   color: var(--ink);
@@ -1477,8 +1478,22 @@ textarea.input {
   font-size: 13px;
   text-decoration: none;
 }
+.icon-btn .icon {
+  width: 18px;
+  height: 18px;
+}
 .icon-btn:hover {
   background: var(--gold-2);
+}
+.icon-btn.is-done {
+  color: var(--green);
+}
+.icon-btn-wa {
+  background: #1f8f55;
+  color: var(--white);
+}
+.icon-btn-wa:hover {
+  background: #18744a;
 }
 .table-wrap {
   overflow-x: auto;
