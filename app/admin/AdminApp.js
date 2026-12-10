@@ -237,12 +237,13 @@ function Overview({ data, owner, setTab }) {
 }
 
 /* ─────────────── Codes ─────────────── */
+// No emojis in WhatsApp messages: WhatsApp Web/desktop can turn them into "�" when opened from a link.
 function shareText(code, origin) {
-  return `Hey! 🎉 Here's your ticket code for Party With The Squad (All White Party, Beach House Ilashe, Dec 28):\n\n*${code}*\n\nRegister here to get your pass: ${origin}/register?code=${code}\n\nOne code per person. See you on the island 🤍`;
+  return `Hey! Here's your ticket code for Party With The Squad (All White Party, Beach House Ilashe, Dec 28):\n\n*${code}*\n\nRegister here to get your pass: ${origin}/register?code=${code}\n\nOne code per person. See you on the island!`;
 }
 
 function loginText(s, free, origin) {
-  return `Hi ${s.name}! Your PWTS admin access 🎟️\n\nLogin: ${origin}/admin\nYour PIN: ${s.pin}\n\nYou have ${free.length} ticket codes. Send ONE code to each person who paid you (use the WhatsApp button next to each code in the dashboard, it sends the register link too).\n\nYour unused codes:\n${free.map((c) => c.code).join('\n')}`;
+  return `Hi ${s.name}! Your PWTS admin access:\n\nLogin: ${origin}/admin\nYour PIN: ${s.pin}\n\nYou have ${free.length} ticket codes. Send ONE code to each person who paid you (use the WhatsApp button next to each code in the dashboard, it sends the register link too).\n\nYour unused codes:\n${free.map((c) => c.code).join('\n')}`;
 }
 
 function Codes({ data, owner, reload, toast }) {
