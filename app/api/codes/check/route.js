@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { fail, json, normalizeCode, rateLimited, readBody } from '@/lib/util';
 
 export async function POST(req) {
-  if (await rateLimited('code', 40)) return fail('Too many attempts. Please wait a few minutes and try again.', 429);
+  if (await rateLimited('code', 200)) return fail('Too many attempts. Please wait a few minutes and try again.', 429);
   const body = await readBody(req);
   const code = normalizeCode(body?.code);
   if (!code) return fail('Codes look like SQD-XXXXX. Please check and try again.');

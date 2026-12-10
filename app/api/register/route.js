@@ -4,8 +4,10 @@ import { confirmationEmail, sendMail } from '@/lib/mail';
 import { SESSIONS } from '@/lib/event';
 import { clean, fail, json, normalizeCode, normalizePhone, rateLimited, readBody } from '@/lib/util';
 
+export const maxDuration = 120; // room for the email retries
+
 export async function POST(req) {
-  if (await rateLimited('register', 20)) return fail('Too many attempts. Please wait a few minutes.', 429);
+  if (await rateLimited('register', 100)) return fail('Too many attempts. Please wait a few minutes.', 429);
   const b = await readBody(req);
   if (!b) return fail('Invalid request.');
 
@@ -36,10 +38,15 @@ export async function POST(req) {
     throw e;
   }
   after(async () => {
-    try {
-      await sendMail({ to: email, ...confirmationEmail({ fullName, session, code, passId }) });
-    } catch (e) {
-      console.error('[mail] confirmation failed', e.message);
+    // Runs after the guest already has their pass. Retry, in case the mail server is busy.
+    for (const wait of [0, 5000, 20000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      try {
+        await sendMail({ to: email, ...confirmationEmail({ fullName, session, code, passId }) });
+        return;
+      } catch (e) {
+        console.error('[mail] confirmation failed', passId, e.message);
+      }
     }
   });
   return json({ ok: true, passId });

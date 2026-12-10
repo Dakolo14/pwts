@@ -2,7 +2,7 @@ import { db } from '@/lib/db';
 import { fail, json, normalizeCode, normalizePhone, rateLimited, readBody } from '@/lib/util';
 
 export async function POST(req) {
-  if (await rateLimited('find', 20)) return fail('Too many attempts. Please wait a few minutes.', 429);
+  if (await rateLimited('find', 80)) return fail('Too many attempts. Please wait a few minutes.', 429);
   const b = await readBody(req);
   const code = normalizeCode(b?.code);
   const phone = normalizePhone(b?.phone);
