@@ -74,9 +74,10 @@ export default function Home() {
           </div>
           <div className="product-grid">
             {merch.slice(0, 3).map((p) => (
-              <Link href="/shop#products" className="product product-link" key={p.id}>
+              <Link href="/shop#products" className={`product product-link ${p.soldOut ? 'is-sold-out' : ''}`} key={p.id}>
                 <div className="product-img">
-                  {p.tag && <span className={`product-tag ${p.tag === 'New' ? 'is-new' : ''}`}>{p.tag}</span>}
+                  {p.soldOut && <span className="product-tag">Sold out</span>}
+                  {p.tag && !p.soldOut && <span className={`product-tag ${p.tag === 'New' ? 'is-new' : ''}`}>{p.tag}</span>}
                   {p.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={p.image} alt={p.name} loading="lazy" />
@@ -89,7 +90,7 @@ export default function Home() {
                     <h3>{p.name}</h3>
                     <p>{p.note}</p>
                   </div>
-                  <strong>{naira(p.price)}</strong>
+                  {!p.soldOut && <strong>{naira(p.price)}</strong>}
                 </div>
               </Link>
             ))}

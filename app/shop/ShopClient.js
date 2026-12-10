@@ -29,9 +29,11 @@ export default function ShopClient({ products, children }) {
 
   useEffect(() => {
     try {
-      setBag(JSON.parse(localStorage.getItem(BAG_KEY) || '[]'));
+      const saved = JSON.parse(localStorage.getItem(BAG_KEY) || '[]');
+      // Drop anything that sold out since the bag was saved.
+      setBag(saved.filter((l) => products.some((p) => p.id === l.id && !p.soldOut)));
     } catch {}
-  }, []);
+  }, [products]);
   useEffect(() => {
     localStorage.setItem(BAG_KEY, JSON.stringify(bag));
   }, [bag]);
@@ -48,6 +50,7 @@ export default function ShopClient({ products, children }) {
     return products.filter((p) => filter === 'All' || p.category === filter);
   }, [products, filter]);
 
+  const allSoldOut = products.every((p) => p.soldOut);
   const count = bag.reduce((s, l) => s + l.qty, 0);
   const total = bag.reduce((s, l) => s + l.price * l.qty, 0);
 
@@ -79,9 +82,11 @@ export default function ShopClient({ products, children }) {
           <Logo />
           <div className="nav-cta">
             <Link href="/" className="nav-link">Event</Link>
-            <button className="bag-btn" onClick={() => setOpen(true)} aria-label={`Open bag, ${count} items`}>
-              Bag{count > 0 && <span className="bag-count">{count}</span>}
-            </button>
+            {!allSoldOut && (
+              <button className="bag-btn" onClick={() => setOpen(true)} aria-label={`Open bag, ${count} items`}>
+                Bag{count > 0 && <span className="bag-count">{count}</span>}
+              </button>
+            )}
           </div>
         </header>
 
@@ -91,7 +96,7 @@ export default function ShopClient({ products, children }) {
           <p className="hero-script">All White</p>
         </div>
 
-        <p className="hero-shop-note">Pre-order on WhatsApp. Pick up on the island, Dec 28.</p>
+        <p className="hero-shop-note">{allSoldOut ? 'Drop 01 is sold out.' : 'Pre-order on WhatsApp. Pick up on the island, Dec 28.'}</p>
       </section>
 
       {/* ── Filters + grid ── */}
@@ -110,9 +115,10 @@ export default function ShopClient({ products, children }) {
 
           <div className="product-grid">
             {list.map((p) => (
-              <article className="product" key={p.id}>
+              <article className={`product ${p.soldOut ? 'is-sold-out' : ''}`} key={p.id}>
                 <div className="product-img">
-                  {p.tag && <span className={`product-tag ${p.tag === 'New' ? 'is-new' : ''}`}>{p.tag}</span>}
+                  {p.soldOut && <span className="product-tag">Sold out</span>}
+                  {p.tag && !p.soldOut && <span className={`product-tag ${p.tag === 'New' ? 'is-new' : ''}`}>{p.tag}</span>}
                   {p.image ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={p.image} alt={p.name} loading="lazy" />
@@ -125,9 +131,9 @@ export default function ShopClient({ products, children }) {
                     <h3>{p.name}</h3>
                     <p>{p.note}</p>
                   </div>
-                  <strong>{naira(p.price)}</strong>
+                  {!p.soldOut && <strong>{naira(p.price)}</strong>}
                 </div>
-                <div className="sizes" role="radiogroup" aria-label={`${p.name} size`}>
+                {!p.soldOut && (<div className="sizes" role="radiogroup" aria-label={`${p.name} size`}>
                   {p.sizes ? (
                     p.sizes.map((s) => (
                       <button
@@ -143,13 +149,13 @@ export default function ShopClient({ products, children }) {
                   ) : (
                     <span className="sizes-one">One size</span>
                   )}
-                </div>
-                <div className="product-actions">
+                </div>)}
+                {!p.soldOut && (<div className="product-actions">
                   <button className="btn btn-dark btn-sm" onClick={() => add(p)}>Add to bag</button>
                   <a className="btn btn-ghost btn-sm" href={waLink(orderText([lineFor(p)]))} target="_blank" rel="noreferrer">
                     Buy now
                   </a>
-                </div>
+                </div>)}
               </article>
             ))}
           </div>
