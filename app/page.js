@@ -62,6 +62,7 @@ export default function Home() {
 
           <p className="how">
             Paid an admin? They&apos;ll send you a code. Register it <Link href="/register">here</Link> to get your pass.
+            No code yet? <Link href="/register?buy=1">Buy a ticket</Link>.
           </p>
         </div>
       </section>

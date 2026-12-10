@@ -1697,3 +1697,34 @@ tr:last-child td {
     transition: none !important;
   }
 }
+
+/* Register: people without a code */
+.no-code {
+  margin-top: 10px;
+}
+.buy-steps {
+  margin: 0 0 22px;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.45;
+}
+.buy-steps li::marker {
+  font-weight: 700;
+  color: var(--gold-deep);
+}
+.buy-contacts {
+  display: grid;
+  gap: 10px;
+}
+.btn-wa {
+  background: #1f8f55;
+  color: var(--white);
+}
+.btn-wa:hover {
+  background: #18744a;
+}
+.btn-wa .icon {
+  width: 20px;
+  height: 20px;
+}

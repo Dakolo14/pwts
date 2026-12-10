@@ -3,8 +3,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Logo from '@/components/Logo';
+import { WhatsAppIcon } from '@/components/Icons';
 import { api } from '@/lib/api';
 import { EVENT, SESSIONS } from '@/lib/event';
+
+// Plain text only, no emojis: they can break when WhatsApp opens the text from a link.
+const BUY_TEXT = `Hi! I want to buy a ticket for ${EVENT.name} (${EVENT.edition}, Dec 28). I don't have a code yet. How do I pay?`;
+const buyLink = (phone) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(BUY_TEXT)}`;
 
 const formatCode = (v) => {
   let c = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -16,7 +21,7 @@ const formatCode = (v) => {
 export default function RegisterFlow() {
   const router = useRouter();
   const params = useSearchParams();
-  const [mode, setMode] = useState(params.get('find') ? 'find' : 'code'); // code | details | find
+  const [mode, setMode] = useState(params.get('find') ? 'find' : params.get('buy') ? 'buy' : 'code'); // code | details | find | buy
   const [code, setCode] = useState(formatCode(params.get('code') || ''));
   const [seller, setSeller] = useState('');
   const [form, setForm] = useState({ fullName: '', phone: '', email: '', instagram: '', session: 'day' });
@@ -85,7 +90,7 @@ export default function RegisterFlow() {
       </header>
       <main className="shell-main">
         <div className="panel">
-          {mode !== 'find' && (
+          {(mode === 'code' || mode === 'details') && (
             <div className="progress" aria-hidden="true">
               <span className="on" />
               <span className={step >= 2 ? 'on' : ''} />
@@ -122,6 +127,9 @@ export default function RegisterFlow() {
               <button className="btn btn-dark btn-lg btn-block" disabled={busy || code.length < 9}>
                 {busy ? 'Checking…' : 'Continue'}
               </button>
+              <button type="button" className="btn btn-ghost btn-lg btn-block no-code" onClick={() => { setMode('buy'); setError(''); }}>
+                I don&apos;t have a code
+              </button>
               <p className="panel-foot">
                 Registered before?{' '}
                 <button type="button" className="linkish" onClick={() => { setMode('find'); setError(''); }}>
@@ -129,6 +137,33 @@ export default function RegisterFlow() {
                 </button>
               </p>
             </form>
+          )}
+
+          {mode === 'buy' && (
+            <div>
+              <p className="eyebrow">No code yet</p>
+              <h1>Buy a ticket</h1>
+              <p className="sub">Tickets are <strong>{EVENT.price}</strong>. You pay an admin, and they send you a code.</p>
+              <ol className="buy-steps">
+                <li>Message an admin on WhatsApp. Any of them can help.</li>
+                <li>Pay with the details they send you.</li>
+                <li>They confirm your payment and send your code.</li>
+                <li>Come back here and enter it to get your pass.</li>
+              </ol>
+              <div className="buy-contacts">
+                {EVENT.phones.map((p) => (
+                  <a key={p} className="btn btn-wa btn-lg btn-block" href={buyLink(p)} target="_blank" rel="noreferrer" aria-label={`Message ${p} on WhatsApp`}>
+                    <WhatsAppIcon /> {p}
+                  </a>
+                ))}
+              </div>
+              <p className="panel-foot">
+                Got your code?{' '}
+                <button type="button" className="linkish" onClick={() => setMode('code')}>
+                  Enter it here
+                </button>
+              </p>
+            </div>
           )}
 
           {mode === 'details' && (
