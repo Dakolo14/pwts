@@ -287,6 +287,30 @@ function Codes({ data, owner, reload, toast }) {
     toast(`${n} codes added`);
     reload();
   }
+  async function trimCodes(s, mine) {
+    const used = mine.filter((c) => c.passId).length;
+    const n = prompt(`${s.name} has ${mine.length} codes (${used} registered). Keep how many in total? Unused codes above that are deleted.`, String(mine.length));
+    if (n === null || n.trim() === '') return;
+    const keep = Number(n);
+    if (!Number.isInteger(keep) || keep < 0) return toast('Type a whole number.');
+    try {
+      const r = await api(`/api/admin/sellers/${s.id}/codes`, { method: 'DELETE', body: { keep } });
+      toast(r.removed ? `${r.removed} unused codes deleted · ${r.total} left` : `Nothing to delete · ${r.total} codes`);
+      reload();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+  async function removeSeller(s) {
+    if (!confirm(`Remove ${s.name} as an admin? Their PIN stops working and all their unused codes are deleted.`)) return;
+    try {
+      await api(`/api/admin/sellers/${s.id}`, { method: 'DELETE' });
+      toast(`${s.name} removed`);
+      reload();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
   async function addSeller(e) {
     e.preventDefault();
     const r = await api('/api/admin/sellers', { method: 'POST', body: { name: newName, count: 10 } });
@@ -334,7 +358,9 @@ function Codes({ data, owner, reload, toast }) {
                     <button className="btn btn-ghost btn-sm" onClick={() => copy(loginText(s, free, origin), 'Login + codes copied')}>Copy login</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => addCodes(s)}>+ Codes</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => rename(s)}>Edit</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => trimCodes(s, mine)}>Trim codes</button>
                     <button className="btn btn-ghost btn-sm" onClick={() => resetPin(s)}>Reset PIN</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => removeSeller(s)}>Remove</button>
                   </>
                 )}
               </div>
