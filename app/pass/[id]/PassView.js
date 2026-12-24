@@ -104,7 +104,7 @@ export default function PassView({ id }) {
       </header>
       <main className="shell-main" style={{ alignItems: 'start' }}>
         <div className="pass-wrap">
-          {isNew && p && (
+          {isNew && p && !p.revokedAt && (
             <div className="form-ok" style={{ margin: 0 }}>
               🎉 You&apos;re in, {p.fullName.split(' ')[0]}! Screenshot this pass or bookmark this page.
             </div>
@@ -137,6 +137,13 @@ export default function PassView({ id }) {
                     <div><dt>Ticket code</dt><dd className="mono">{p.code}</dd></div>
                     <div><dt>Sold by</dt><dd>{p.seller}</dd></div>
                   </dl>
+                  {p.revokedAt ? (
+                    <div className="pass-revoked" role="alert">
+                      <strong>This pass has been cancelled</strong>
+                      {p.revokeReason}
+                      <div style={{ marginTop: 8 }}>Think this is a mistake? Call {EVENT.phones[0]}.</div>
+                    </div>
+                  ) : (
                   <div className="pass-qr">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/api/pass/${p.passId}/qr`} alt={`QR code for pass ${p.passId}`} />
@@ -148,11 +155,14 @@ export default function PassView({ id }) {
                       </span>
                     </div>
                   </div>
+                  )}
                 </>
               )}
             </div>
           </article>
 
+          {!p?.revokedAt && (
+          <>
           <div className="card-dark">
             <p style={{ marginBottom: 12 }}>Party starts in</p>
             <Countdown target={EVENT.startsAt} />
@@ -193,6 +203,8 @@ export default function PassView({ id }) {
               ))
             )}
           </div>
+          </>
+          )}
 
           <p className="center micro" style={{ color: 'rgba(255,255,255,.5)' }}>
             Questions? Call <a href={`tel:${EVENT.phones[0].replace(/\s/g, '')}`}>{EVENT.phones[0]}</a>

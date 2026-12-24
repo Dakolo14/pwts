@@ -7,6 +7,7 @@ const find = async (passId) =>
   (await db
     .prepare(
       `SELECT r.id, r.pass_id AS passId, r.full_name AS fullName, r.session, r.checked_in_at AS checkedInAt,
+              r.revoked_at AS revokedAt, r.revoke_reason AS revokeReason,
               r.seller_id AS sellerId, s.name AS seller
        FROM registrations r JOIN sellers s ON s.id = r.seller_id WHERE r.pass_id = ?`
     )
@@ -23,6 +24,7 @@ export const PATCH = adminRoute(async (req, { params }) => {
   const g = await find((await params).passId);
   if (!g) return fail('No pass with that ID.', 404);
   const b = await readBody(req);
+  if (b?.checkedIn && g.revokedAt) return fail(`This pass was revoked: ${g.revokeReason}`, 409);
   const at = b?.checkedIn ? new Date().toISOString() : null;
   (await db.prepare('UPDATE registrations SET checked_in_at = ? WHERE id = ?').run(at, g.id));
   return json({ ok: true, checkedInAt: at });

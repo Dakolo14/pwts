@@ -17,7 +17,7 @@ export const POST = adminRoute(
     if (b?.push) push = await pushToAll({ title, body });
     let email = null;
     if (b?.email) {
-      const guests = (await db.prepare("SELECT full_name AS fullName, email, pass_id AS passId FROM registrations WHERE email IS NOT NULL AND email != ''").all());
+      const guests = (await db.prepare("SELECT full_name AS fullName, email, pass_id AS passId FROM registrations WHERE email IS NOT NULL AND email != '' AND revoked_at IS NULL").all());
       email = await sendMany(guests.map((g) => ({ to: g.email, ...announcementEmail({ title, body }, g) })));
     }
     return json({ ok: true, id: Number(lastInsertRowid), push, email });

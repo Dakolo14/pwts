@@ -7,7 +7,7 @@
 // Refuses to run if Turso already has admins, unless you pass --force (which wipes Turso first).
 import path from 'node:path';
 import { createClient } from '@libsql/client';
-import { SCHEMA, DATA_TABLES } from '../lib/schema.mjs';
+import { SCHEMA, DATA_TABLES, migrate } from '../lib/schema.mjs';
 
 const url = process.env.TURSO_DATABASE_URL;
 const authToken = process.env.TURSO_AUTH_TOKEN;
@@ -21,6 +21,8 @@ const local = createClient({ url: `file:${path.join(process.cwd(), 'data/squad.d
 const remote = createClient({ url, authToken });
 
 await remote.executeMultiple(SCHEMA);
+await migrate(remote);
+await migrate(local);
 const existing = Number((await remote.execute('SELECT COUNT(*) FROM sellers')).rows[0][0]);
 if (existing > 0 && !force) {
   console.error(`Turso already has ${existing} admins. Not overwriting. Use --force to replace everything.`);

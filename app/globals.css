@@ -1868,3 +1868,60 @@ tr:last-child td {
     grid-template-columns: 1fr;
   }
 }
+
+/* ─────────── Revoked passes ─────────── */
+.pill-out {
+  background: #fdecea;
+  color: #a12a1d;
+}
+.check-result.bad {
+  background: #fdecea;
+}
+.btn-danger-solid {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--white);
+}
+.btn-danger-solid:disabled {
+  opacity: 0.5;
+}
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(14, 17, 22, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+.dialog {
+  width: 100%;
+  max-width: 520px;
+  background: var(--white);
+  border-radius: 22px;
+  padding: 24px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+}
+.dialog h2 {
+  margin: 0 0 6px;
+}
+.dialog .sub {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.dialog textarea {
+  min-height: 110px;
+}
+.pass-revoked {
+  border-radius: 18px;
+  background: #fdecea;
+  color: #a12a1d;
+  padding: 16px 18px;
+  font-size: 14px;
+}
+.pass-revoked strong {
+  display: block;
+  font-size: 16px;
+  margin-bottom: 4px;
+}

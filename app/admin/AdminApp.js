@@ -174,12 +174,13 @@ function Overview({ data, owner, setTab }) {
   const { codes, guests, sellers, pushCount } = data;
   const used = codes.filter((c) => c.passId).length;
   const checkedIn = guests.filter((g) => g.checkedInAt).length;
+  const revoked = guests.filter((g) => g.revokedAt).length;
   const extended = guests.filter((g) => g.session === 'extended').length;
 
   return (
     <>
       <div className="stats">
-        <div className="stat stat-dark"><strong>{used}<small style={{ fontSize: 18, opacity: 0.5 }}> / {codes.length}</small></strong><span>Codes registered</span></div>
+        <div className="stat stat-dark"><strong>{used}<small style={{ fontSize: 18, opacity: 0.5 }}> / {codes.length}</small></strong><span>Codes registered{revoked ? ` · ${revoked} revoked` : ''}</span></div>
         <div className="stat stat-gold"><strong>{codes.length - used}</strong><span>Codes waiting</span></div>
         <div className="stat"><strong>{checkedIn}</strong><span>Checked in</span></div>
         <div className="stat"><strong>{owner ? pushCount : extended}</strong><span>{owner ? 'Notification subscribers' : 'Pre-After access'}</span></div>
@@ -222,7 +223,7 @@ function Overview({ data, owner, setTab }) {
               <tbody>
                 {guests.slice(0, 6).map((g) => (
                   <tr key={g.passId}>
-                    <td><strong>{g.fullName}</strong></td>
+                    <td><strong>{g.fullName}</strong>{g.revokedAt && <> <span className="pill pill-out">Revoked</span></>}</td>
                     <td>{SESSIONS[g.session]?.label}</td>
                     <td>{g.seller}</td>
                     <td style={{ color: 'var(--muted)' }}>{fmt(g.createdAt)}</td>
@@ -343,7 +344,7 @@ function Codes({ data, owner, reload, toast }) {
                 <div className={`code-tile ${c.passId ? 'used' : ''}`} key={c.code}>
                   <div>
                     <span className="c">{c.code}</span>
-                    <span className="g">{c.passId ? `✓ ${c.guest}` : 'Not registered'}</span>
+                    <span className="g">{c.passId ? (c.revokedAt ? `✕ Revoked · ${c.guest}` : `✓ ${c.guest}`) : 'Not registered'}</span>
                   </div>
                   {!c.passId && (
                     <div className="tile-actions">
@@ -389,6 +390,7 @@ function Codes({ data, owner, reload, toast }) {
 function Guests({ data, owner, reload, toast }) {
   const [q, setQ] = useState('');
   const [seller, setSeller] = useState('all');
+  const [revoking, setRevoking] = useState(null);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return data.guests.filter(
@@ -408,6 +410,16 @@ function Guests({ data, owner, reload, toast }) {
     await api(`/api/admin/guests/${g.passId}`, { method: 'DELETE' });
     toast('Registration removed, code freed');
     reload();
+  }
+  async function restore(g) {
+    if (!confirm(`Restore ${g.fullName}'s pass? It works again at the gate. No email is sent.`)) return;
+    try {
+      await api(`/api/admin/guests/${g.passId}/revoke`, { method: 'DELETE' });
+      toast('Pass restored');
+      reload();
+    } catch (e) {
+      toast(e.message);
+    }
   }
   const copyPhones = async () => {
     await copyText(list.map((g) => g.phone).join('\n'));
@@ -479,12 +491,25 @@ function Guests({ data, owner, reload, toast }) {
                   {owner && <td>{g.seller}</td>}
                   <td style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{fmt(g.createdAt)}</td>
                   <td>
-                    {g.checkedInAt ? <span className="pill pill-in">In · {fmt(g.checkedInAt)}</span> : <span className="pill">Registered</span>}
+                    {g.revokedAt ? (
+                      <span className="pill pill-out" title={g.revokeReason}>Revoked · {fmt(g.revokedAt)}</span>
+                    ) : g.checkedInAt ? (
+                      <span className="pill pill-in">In · {fmt(g.checkedInAt)}</span>
+                    ) : (
+                      <span className="pill">Registered</span>
+                    )}
+                    {g.revokedAt && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4, maxWidth: 260, whiteSpace: 'normal' }}>{g.revokeReason}</div>}
                     {g.push ? <span title="Notifications on" style={{ marginLeft: 6 }}>🔔</span> : null}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="btn btn-ghost btn-sm" onClick={() => toggle(g)}>{g.checkedInAt ? 'Undo' : 'Check in'}</button>{' '}
-                    {g.email && <button className="btn btn-ghost btn-sm" onClick={() => resend(g)}>Resend email</button>}{' '}
+                    {!g.revokedAt && (
+                      <>
+                        <button className="btn btn-ghost btn-sm" onClick={() => toggle(g)}>{g.checkedInAt ? 'Undo' : 'Check in'}</button>{' '}
+                        {g.email && <button className="btn btn-ghost btn-sm" onClick={() => resend(g)}>Resend email</button>}{' '}
+                        <button className="btn btn-danger btn-sm" onClick={() => setRevoking(g)}>Revoke</button>{' '}
+                      </>
+                    )}
+                    {g.revokedAt && owner && <><button className="btn btn-ghost btn-sm" onClick={() => restore(g)}>Restore</button>{' '}</>}
                     {owner && <button className="btn btn-danger btn-sm" onClick={() => remove(g)}>Delete</button>}
                   </td>
                 </tr>
@@ -493,7 +518,85 @@ function Guests({ data, owner, reload, toast }) {
           </table>
         </div>
       )}
+      {revoking && (
+        <RevokeDialog
+          guest={revoking}
+          onClose={() => setRevoking(null)}
+          onDone={(msg) => {
+            setRevoking(null);
+            toast(msg);
+            reload();
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+function RevokeDialog({ guest, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const [notify, setNotify] = useState(Boolean(guest.email));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api(`/api/admin/guests/${guest.passId}/revoke`, { method: 'POST', body: { reason, notify } });
+      const mail =
+        r.email === 'smtp' ? ` · emailed ${guest.email}` :
+        r.email === 'failed' ? ' · email failed to send' :
+        r.email === 'none' ? '' :
+        r.email === 'outbox' ? ' · email saved to data/outbox (email not set up)' : ' · email not set up, not sent';
+      onDone(`${guest.fullName}'s pass revoked${mail}`);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="dialog-backdrop" onClick={() => !busy && onClose()}>
+      <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="revoke-title" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+        <h2 id="revoke-title">Revoke {guest.fullName}&apos;s pass?</h2>
+        <p className="sub">
+          Pass <span className="mono">{guest.passId}</span> · code <span className="mono">{guest.code}</span>. Their pass stops working at the boat point and the gate. The code stays used.
+        </p>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <div className="field">
+          <label htmlFor="revoke-reason">Reason (the guest sees this)</label>
+          <textarea
+            id="revoke-reason"
+            className="input"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="This code was sent to you twice by mistake, so this second registration has been cancelled. Your other pass still works."
+            maxLength={1000}
+            minLength={5}
+            required
+            autoFocus
+          />
+        </div>
+        <label className="choice" style={{ marginBottom: 18 }}>
+          <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} disabled={!guest.email} />
+          <div>
+            <strong>Email the reason to the guest</strong>
+            <span>{guest.email || 'This guest has no email'}</span>
+          </div>
+        </label>
+        <div className="toolbar" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="btn btn-danger-solid btn-sm" disabled={busy || reason.trim().length < 5}>{busy ? 'Revoking…' : 'Revoke pass'}</button>
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -515,7 +618,12 @@ function Door({ reload, toast }) {
     }
   }
   async function checkIn() {
-    const r = await api(`/api/admin/guests/${guest.passId}`, { method: 'PATCH', body: { checkedIn: true } });
+    let r;
+    try {
+      r = await api(`/api/admin/guests/${guest.passId}`, { method: 'PATCH', body: { checkedIn: true } });
+    } catch (err) {
+      return setError(err.message);
+    }
     setGuest({ ...guest, checkedInAt: r.checkedInAt, just: true });
     toast(`${guest.fullName} is in 🎉`);
     reload();
@@ -535,13 +643,16 @@ function Door({ reload, toast }) {
       </form>
       {error && <div className="form-error" style={{ marginTop: 16 }}>{error}</div>}
       {guest && (
-        <div className={`check-result ${guest.checkedInAt ? (guest.just ? 'ok' : 'warn') : ''}`}>
+        <div className={`check-result ${guest.revokedAt ? 'bad' : guest.checkedInAt ? (guest.just ? 'ok' : 'warn') : ''}`}>
           <div>
             <strong>{guest.fullName}</strong>
             <span style={{ fontSize: 14 }}>{guest.sessionLabel} · sold by {guest.seller}</span>
+            {guest.revokedAt && <div style={{ fontSize: 13, marginTop: 4 }}>⛔ Pass revoked {fmt(guest.revokedAt)}: {guest.revokeReason}</div>}
             {guest.checkedInAt && !guest.just && <div style={{ fontSize: 13, marginTop: 4 }}>⚠️ Already checked in at {fmt(guest.checkedInAt)}</div>}
           </div>
-          {!guest.checkedInAt ? (
+          {guest.revokedAt ? (
+            <span className="pill pill-out">Do not admit</span>
+          ) : !guest.checkedInAt ? (
             <button className="btn btn-gold" onClick={checkIn}>Check in</button>
           ) : (
             <span className="pill pill-in">✓ Checked in</span>
@@ -594,8 +705,9 @@ function Announce({ data, reload, toast }) {
     reload();
   }
   const allPhones = async () => {
-    await copyText(data.guests.map((g) => g.phone).join('\n'));
-    toast(`${data.guests.length} numbers copied for broadcast`);
+    const active = data.guests.filter((g) => !g.revokedAt);
+    await copyText(active.map((g) => g.phone).join('\n'));
+    toast(`${active.length} numbers copied for broadcast`);
   };
 
   return (
@@ -660,6 +772,7 @@ function Announce({ data, reload, toast }) {
         <div className="toolbar" style={{ marginBottom: 14 }}>
           <a className="btn btn-ghost btn-sm" href="/api/admin/email/preview?type=confirm" target="_blank" rel="noreferrer">Preview confirmation email</a>
           <a className="btn btn-ghost btn-sm" href="/api/admin/email/preview?type=announce" target="_blank" rel="noreferrer">Preview update email</a>
+          <a className="btn btn-ghost btn-sm" href="/api/admin/email/preview?type=revoke" target="_blank" rel="noreferrer">Preview revoked email</a>
         </div>
         <form className="toolbar" onSubmit={sendTest}>
           <input className="input" type="email" placeholder="your@email.com" value={testTo} onChange={(e) => setTestTo(e.target.value)} required />

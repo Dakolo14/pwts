@@ -11,7 +11,7 @@ export async function POST(req) {
   const b = await readBody(req);
   const sub = b?.subscription;
   if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return fail('Invalid subscription.');
-  const reg = (await db.prepare('SELECT id FROM registrations WHERE pass_id = ?').get(String(b.passId || '').toUpperCase()));
+  const reg = (await db.prepare('SELECT id FROM registrations WHERE pass_id = ? AND revoked_at IS NULL').get(String(b.passId || '').toUpperCase()));
   if (!reg) return fail('Pass not found.', 404);
   (await db.prepare(
     `INSERT INTO push_subs (endpoint, registration_id, sub_json) VALUES (?, ?, ?)
