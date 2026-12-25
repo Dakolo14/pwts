@@ -38,5 +38,6 @@ export const GET = adminRoute(async (_req, _ctx, admin) => {
   const pushCount = (await db.prepare('SELECT COUNT(*) AS n FROM push_subs').get()).n;
 
   const emailCount = (await db.prepare("SELECT COUNT(*) AS n FROM registrations WHERE email IS NOT NULL AND email != '' AND revoked_at IS NULL").get()).n;
-  return json({ admin, sellers, codes, guests, announcements, pushCount, emailCount, mail: owner ? mailStatus() : null });
+  const boatEmailLeft = (await db.prepare("SELECT COUNT(*) AS n FROM registrations WHERE email IS NOT NULL AND email != '' AND revoked_at IS NULL AND boat_email_at IS NULL").get()).n;
+  return json({ admin, sellers, codes, guests, announcements, pushCount, emailCount, boatEmailLeft, mail: owner ? mailStatus() : null });
 });
