@@ -807,6 +807,9 @@ function Announce({ data, reload, toast }) {
   const [busy, setBusy] = useState(false);
   const [testTo, setTestTo] = useState('');
   const [boatTo, setBoatTo] = useState('');
+  const boatGuests = useMemo(() => data.guests.filter((g) => !g.revokedAt).sort((a, b) => a.fullName.localeCompare(b.fullName)), [data.guests]);
+  const [boatAs, setBoatAs] = useState('');
+  const testAs = boatGuests.some((g) => g.passId === boatAs) ? boatAs : boatGuests[0]?.passId || '';
 
   async function send(e) {
     e.preventDefault();
@@ -829,10 +832,21 @@ function Announce({ data, reload, toast }) {
   async function sendBoat(body) {
     setBusy(true);
     try {
-      const r = await api('/api/admin/email/boat', { method: 'POST', body });
-      if (body.to) toast(r.mode === 'smtp' ? `Test sent to ${body.to}` : 'Not sent: email not connected yet');
-      else toast(`Boat email sent to ${r.sent}${r.failed ? ` · ${r.failed} failed, press send again to retry` : ''}`);
-      reload();
+      if (body.to) {
+        const r = await api('/api/admin/email/boat', { method: 'POST', body });
+        toast(r.mode === 'smtp' ? `Test sent to ${body.to}` : 'Not sent: email not connected yet');
+      } else {
+        // Goes out in small groups; the counts on screen move after each one.
+        let sent = 0, failed = 0, after = 0;
+        while (after !== null) {
+          const r = await api('/api/admin/email/boat', { method: 'POST', body: { all: true, after } });
+          sent += r.sent;
+          failed += r.failed;
+          after = r.next;
+          reload();
+        }
+        toast(`Boat email sent to ${sent}${failed ? ` · ${failed} failed, press send again to retry` : ''}`);
+      }
     } catch (err) {
       toast(err.message);
     } finally {
@@ -841,7 +855,7 @@ function Announce({ data, reload, toast }) {
   }
   const boatLeft = data.boatEmailLeft;
   const sendBoatAll = () => {
-    if (confirm(`Send the boat email to ${boatLeft} guest${boatLeft === 1 ? '' : 's'} now? This can't be undone.`)) sendBoat({ all: true });
+    if (confirm(`Send the boat email to ${boatLeft} guest${boatLeft === 1 ? '' : 's'} now? This can't be undone. Keep this page open until it finishes.`)) sendBoat({ all: true });
   };
   async function sendTest(e) {
     e.preventDefault();
@@ -913,9 +927,14 @@ function Announce({ data, reload, toast }) {
           </div>
           <a className="btn btn-ghost btn-sm" href="/api/admin/email/preview?type=boat" target="_blank" rel="noreferrer">Preview</a>
         </div>
-        <form className="toolbar" onSubmit={(e) => { e.preventDefault(); sendBoat({ to: boatTo }); }}>
+        <form className="toolbar" onSubmit={(e) => { e.preventDefault(); sendBoat({ to: boatTo, as: testAs }); }}>
           <input className="input" type="email" aria-label="Email for the test" placeholder="your@email.com" value={boatTo} onChange={(e) => setBoatTo(e.target.value)} required />
-          <button className="btn btn-ghost btn-sm" disabled={busy}>Send me a test</button>
+          <select className="input" aria-label="Guest to show in the test" value={testAs} onChange={(e) => setBoatAs(e.target.value)}>
+            {boatGuests.map((g) => (
+              <option key={g.passId} value={g.passId}>As {g.fullName}</option>
+            ))}
+          </select>
+          <button className="btn btn-ghost btn-sm" disabled={busy || !testAs}>Send me a test</button>
           <button type="button" className="btn btn-dark btn-sm" onClick={sendBoatAll} disabled={busy || !boatLeft}>{busy ? 'Sending…' : `Send to ${boatLeft} guest${boatLeft === 1 ? '' : 's'}`}</button>
         </form>
       </section>
