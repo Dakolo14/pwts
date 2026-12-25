@@ -1492,24 +1492,6 @@ textarea.input {
   border-color: rgba(255, 255, 255, 0.28);
   color: var(--white);
 }
-.move-code {
-  flex-basis: 100%;
-  min-height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.code-tile.used .move-code {
-  border-color: rgba(255, 255, 255, 0.28);
-}
-.move-code option {
-  color: var(--ink);
-}
 .gender-totals {
   display: grid;
   grid-template-columns: 1fr 1fr;
