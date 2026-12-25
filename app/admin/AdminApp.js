@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Logo from '@/components/Logo';
 import { CheckIcon, CopyIcon, WhatsAppIcon } from '@/components/Icons';
 import { api } from '@/lib/api';
@@ -14,6 +14,8 @@ const fmt = (iso) =>
         minute: '2-digit',
       })
     : '';
+
+const LIVE_MS = 5000;
 
 const waNumber = (phone) => phone.replace(/\D/g, '');
 
@@ -55,23 +57,63 @@ export default function AdminApp() {
   const [tab, setTab] = useState('overview');
   const [toast, setToast] = useToast();
 
-  const load = useCallback(async () => {
+  const latest = useRef(0); // number of the newest load; older replies are ignored
+  const loading = useRef(0);
+  const saving = useRef(0); // gender picks still being saved
+
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    const mine = ++latest.current;
+    const stale = () => mine !== latest.current || saving.current > 0;
+    loading.current++;
     try {
       const d = await api('/api/admin/data');
+      if (stale()) return;
       setData(d);
       setState('ready');
     } catch (e) {
+      if (stale()) return;
       if (e.status === 401) return setState('login');
+      if (quiet) return; // background refresh: the next one will try again
       // First load failed: show an error screen. Later refreshes: keep the dashboard, show a toast.
       setLoadError(e.message || 'Could not load the dashboard.');
       setState((s) => (s === 'ready' ? s : 'error'));
       setToast(e.message);
+    } finally {
+      loading.current--;
     }
   }, [setToast]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Keep the dashboard live: refresh while the page is on screen, and as soon as it comes back.
+  useEffect(() => {
+    if (state !== 'ready') return;
+    const refresh = () => {
+      if (!document.hidden && !loading.current && !saving.current) load({ quiet: true });
+    };
+    const t = setInterval(refresh, LIVE_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [state, load]);
+
+  // Shows the pick straight away, then saves it. Totals reload once every pick is saved.
+  const setGender = useCallback(async (code, gender) => {
+    saving.current++;
+    setData((d) => ({ ...d, codes: d.codes.map((c) => (c.code === code ? { ...c, gender } : c)) }));
+    try {
+      await api(`/api/admin/codes/${code}`, { method: 'PATCH', body: { gender } });
+    } catch (e) {
+      setToast(e.message);
+    } finally {
+      saving.current--;
+    }
+    if (!saving.current) load();
+  }, [load, setToast]);
 
   if (state === 'loading') return <div className="login-shell" />;
   if (state === 'login') return <Login onDone={load} />;
@@ -97,11 +139,12 @@ export default function AdminApp() {
 
   async function logout() {
     await api('/api/admin/login', { method: 'DELETE' });
+    latest.current++; // ignore any refresh still on its way
     setState('login');
     setData(null);
   }
 
-  const ctx = { data, owner, reload: load, toast: setToast, setTab };
+  const ctx = { data, owner, reload: load, toast: setToast, setTab, setGender };
 
   return (
     <div className="admin">
@@ -169,6 +212,66 @@ function Login({ onDone }) {
   );
 }
 
+/* ─────────────── Gender ─────────────── */
+// Revoked guests aren't coming, so they aren't counted.
+function countGender(codes) {
+  const live = codes.filter((c) => !c.revokedAt);
+  return {
+    male: live.filter((c) => c.gender === 'male').length,
+    female: live.filter((c) => c.gender === 'female').length,
+    toPick: live.filter((c) => c.passId && !c.gender).length,
+  };
+}
+
+function GenderPick({ code, gender, who, setGender }) {
+  return (
+    <div className="gender-pick" role="group" aria-label={`Gender for ${who}`}>
+      {[['male', 'Male'], ['female', 'Female']].map(([k, label]) => (
+        <button key={k} type="button" aria-pressed={gender === k} title={gender === k ? 'Tap again to clear' : undefined} onClick={() => setGender(code, gender === k ? null : k)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function GenderBox({ data, owner, setTab }) {
+  const all = countGender(data.codes);
+  return (
+    <section className="box">
+      <div className="box-head">
+        <div>
+          <h2>Gender</h2>
+          <p>
+            {owner ? 'Picked by each admin for the people they sold to. Updates by itself.' : 'Pick male or female for each person you sold to.'}
+            {all.toPick > 0 && ` ${all.toPick} registered ${all.toPick === 1 ? 'guest' : 'guests'} still to pick.`}
+          </p>
+        </div>
+        <button className="btn btn-ghost btn-sm" onClick={() => setTab('codes')}>Pick gender →</button>
+      </div>
+      <div className="gender-totals">
+        <div><span>Male</span><strong>{all.male}</strong></div>
+        <div><span>Female</span><strong>{all.female}</strong></div>
+      </div>
+      {owner && (
+        <div className="table-wrap" style={{ marginTop: 14 }}>
+          <table>
+            <thead><tr><th>Admin</th><th>Male</th><th>Female</th><th>Still to pick</th></tr></thead>
+            <tbody>
+              {data.sellers.map((s) => {
+                const n = countGender(data.codes.filter((c) => c.sellerId === s.id));
+                return (
+                  <tr key={s.id}><td><strong>{s.name}</strong></td><td>{n.male}</td><td>{n.female}</td><td>{n.toPick}</td></tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ─────────────── Overview ─────────────── */
 function Overview({ data, owner, setTab }) {
   const { codes, guests, sellers, pushCount } = data;
@@ -185,6 +288,8 @@ function Overview({ data, owner, setTab }) {
         <div className="stat"><strong>{checkedIn}</strong><span>Checked in</span></div>
         <div className="stat"><strong>{owner ? pushCount : extended}</strong><span>{owner ? 'Notification subscribers' : 'Pre-After access'}</span></div>
       </div>
+
+      <GenderBox data={data} owner={owner} setTab={setTab} />
 
       <section className="box">
         <div className="box-head">
@@ -248,7 +353,7 @@ function loginText(s, free, origin) {
   return `Hi ${s.name}! Your PWTS admin access:\n\nLogin: ${origin}/admin\nYour PIN: ${s.pin}\n\nYou have ${free.length} ticket codes. Send ONE code to each person who paid you (use the WhatsApp button next to each code in the dashboard, it sends the register link too).\n\nYour unused codes:\n${free.map((c) => c.code).join('\n')}`;
 }
 
-function Codes({ data, owner, reload, toast }) {
+function Codes({ data, owner, reload, toast, setGender }) {
   const [origin, setOrigin] = useState('');
   const [newName, setNewName] = useState('');
   const [copied, setCopied] = useState('');
@@ -326,7 +431,7 @@ function Codes({ data, owner, reload, toast }) {
           <div className="box-head">
             <div>
               <h2>How to use your codes</h2>
-              <p>Send one code to each person who paid you. Tap the green WhatsApp button to send it with the register link, or the copy button to paste it anywhere.</p>
+              <p>Send one code to each person who paid you. Tap the green WhatsApp button to send it with the register link, or the copy button to paste it anywhere. Then pick Male or Female on the code for the person you sold it to.</p>
             </div>
           </div>
         </section>
@@ -387,6 +492,7 @@ function Codes({ data, owner, reload, toast }) {
                       <a className="icon-btn icon-btn-wa" title="Send on WhatsApp" aria-label={`Send ${c.code} on WhatsApp`} href={`https://wa.me/?text=${encodeURIComponent(shareText(c.code, origin))}`} target="_blank" rel="noreferrer"><WhatsAppIcon /></a>
                     </div>
                   )}
+                  {!c.revokedAt && <GenderPick code={c.code} gender={c.gender} who={c.guest || c.code} setGender={setGender} />}
                 </div>
               ))}
             </div>
@@ -413,10 +519,11 @@ function Codes({ data, owner, reload, toast }) {
 }
 
 /* ─────────────── Guests ─────────────── */
-function Guests({ data, owner, reload, toast }) {
+function Guests({ data, owner, reload, toast, setGender }) {
   const [q, setQ] = useState('');
   const [seller, setSeller] = useState('all');
   const [revoking, setRevoking] = useState(null);
+  const genders = useMemo(() => new Map(data.codes.map((c) => [c.code, c.gender])), [data.codes]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return data.guests.filter(
@@ -489,6 +596,7 @@ function Guests({ data, owner, reload, toast }) {
             <thead>
               <tr>
                 <th>Name</th>
+                <th>Gender</th>
                 <th>Phone</th>
                 <th>Session</th>
                 <th>Code</th>
@@ -509,6 +617,7 @@ function Guests({ data, owner, reload, toast }) {
                       </div>
                     )}
                   </td>
+                  <td>{!g.revokedAt && <GenderPick code={g.code} gender={genders.get(g.code)} who={g.fullName} setGender={setGender} />}</td>
                   <td className="mono">
                     <a href={`https://wa.me/${waNumber(g.phone)}`} target="_blank" rel="noreferrer">{g.phone}</a>
                   </td>

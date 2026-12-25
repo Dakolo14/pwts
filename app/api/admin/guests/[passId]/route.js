@@ -37,6 +37,8 @@ export const DELETE = adminRoute(
     if (!g) return fail('No pass with that ID.', 404);
     await db.batch([
       ['DELETE FROM push_subs WHERE registration_id = ?', [g.id]],
+      // The freed code may go to someone else, so forget the gender picked for this guest.
+      ['UPDATE codes SET gender = NULL WHERE code = (SELECT code FROM registrations WHERE id = ?)', [g.id]],
       ['DELETE FROM registrations WHERE id = ?', [g.id]],
     ]);
     return json({ ok: true });

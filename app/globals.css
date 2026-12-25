@@ -1434,6 +1434,7 @@ textarea.input {
   padding: 10px 12px;
   background: var(--cream);
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -1459,6 +1460,58 @@ textarea.input {
 }
 .code-tile.used .g {
   color: var(--gold-2);
+}
+.gender-pick {
+  display: inline-flex;
+  gap: 4px;
+}
+.code-tile .gender-pick {
+  display: flex;
+  flex-basis: 100%;
+  align-self: flex-end;
+}
+.gender-pick button {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gender-pick button[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.code-tile.used .gender-pick button[aria-pressed='false'] {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--white);
+}
+.gender-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.gender-totals > div {
+  background: var(--cream);
+  border-radius: 16px;
+  padding: 16px 20px;
+}
+.gender-totals span {
+  font-size: 14px;
+  font-weight: 600;
+}
+.gender-totals strong {
+  display: block;
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 .tile-actions {
   display: flex;

@@ -15,7 +15,7 @@ export const GET = adminRoute(async (_req, _ctx, admin) => {
 
   const codes = (await db
     .prepare(
-      `SELECT c.code, c.seller_id AS sellerId, r.pass_id AS passId, r.full_name AS guest, r.revoked_at AS revokedAt
+      `SELECT c.code, c.seller_id AS sellerId, c.gender, r.pass_id AS passId, r.full_name AS guest, r.revoked_at AS revokedAt
        FROM codes c JOIN sellers s ON s.id = c.seller_id LEFT JOIN registrations r ON r.code = c.code
        ${where} ORDER BY c.created_at, c.rowid`
     )
