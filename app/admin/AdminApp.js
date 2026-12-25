@@ -406,6 +406,17 @@ function Codes({ data, owner, reload, toast, setGender }) {
       toast(err.message);
     }
   }
+  async function moveCode(c, from, toId) {
+    const to = data.sellers.find((x) => String(x.id) === toId);
+    if (!to || !confirm(`Move ${c.code}${c.guest ? ` (${c.guest})` : ''} from ${from.name} to ${to.name}?${c.guest ? ' Their pass stays the same.' : ''}`)) return;
+    try {
+      await api(`/api/admin/codes/${c.code}`, { method: 'PATCH', body: { sellerId: to.id } });
+      toast(`${c.guest || c.code} moved to ${to.name}`);
+      reload();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
   async function removeSeller(s) {
     if (!confirm(`Remove ${s.name} as an admin? Their PIN stops working and all their unused codes are deleted.`)) return;
     try {
@@ -493,6 +504,14 @@ function Codes({ data, owner, reload, toast, setGender }) {
                     </div>
                   )}
                   {!c.revokedAt && <GenderPick code={c.code} gender={c.gender} who={c.guest || c.code} setGender={setGender} />}
+                  {owner && data.sellers.length > 1 && (
+                    <select className="move-code" aria-label={`Move ${c.guest || c.code} to another admin`} value="" onChange={(e) => moveCode(c, s, e.target.value)}>
+                      <option value="">Move to…</option>
+                      {data.sellers.filter((x) => x.id !== s.id).map((x) => (
+                        <option key={x.id} value={String(x.id)}>{x.name}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               ))}
             </div>
